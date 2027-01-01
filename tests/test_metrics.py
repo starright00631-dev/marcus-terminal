@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # converted to JSON null and pass a test expecting an unavailable observation.
 RUN = r"""
 import {createServer} from "vite"
-import {readFileSync} from "node:fs"
+import {json} from "node:stream/consumers"
 const server=await createServer({
   configFile:false, logLevel:"silent",
   server:{middlewareMode:true,ws:false,watch:null}, optimizeDeps:{noDiscovery:true}
@@ -29,7 +29,7 @@ try {
   const [model,compare,portfolio,screen]=await Promise.all(
     ["model.ts","Compare.tsx","Portfolio.tsx","Screen.tsx"].map(f=>server.ssrLoadModule("/ui/"+f))
   )
-  const jobs=JSON.parse(readFileSync(0,"utf8"))
+  const jobs=await json(process.stdin)
   const actions={
     ...model,...compare,...portfolio,...screen,
     filtered:(rows,criteria,codes=[])=>screen.filter(rows,{...screen.emptyScreen,...criteria},codes).map(x=>x.code),
