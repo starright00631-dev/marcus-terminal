@@ -1,0 +1,23 @@
+.brief-page{padding:20px 22px}
+.brief-heading{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.brief-heading h2{font-size:19px}.brief-heading p{margin-top:5px;color:var(--muted);font-size:12px}
+.brief-toggle{margin:15px 0 0;color:var(--muted);cursor:pointer;width:fit-content}
+.brief-columns{columns:2;column-gap:32px;margin:20px 0 4px}
+.brief-item,.brief-sources{border-top:1px solid #bbc8de;padding:12px 0 18px;break-inside:avoid}
+.brief-page h3{color:#284977;font-size:15px;margin:0 0 9px}
+.brief-item dl>div{display:grid;grid-template-columns:1fr auto;gap:1px 10px;border-bottom:1px solid #edf1f6;padding:6px 0}
+.brief-item small{grid-column:1/-1;font-size:11px}
+.brief-item dd{font-weight:600}.brief-item p{margin-top:8px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
+.brief-item a{display:flex;gap:11px;margin-top:10px;overflow-wrap:anywhere}
+.brief-item time{color:var(--muted);font-size:12px;white-space:nowrap}
+.brief-sources{padding-bottom:0}.brief-sources .data-table :is(td,th){text-align:left;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:980px){.brief-columns{columns:1}.brief-page{padding:15px}.brief-actions{gap:6px}}
+@media print{
+  body:has(.brief-page){background:white;font-size:10pt}
+  body:has(.brief-page) :is(.top,.index-strip,.watch-host,.collapse,.stock-head,.brief-actions,.brief-toggle,.toast,footer,.shell>.caution,.shell>.loading){display:none!important}
+  body:has(.brief-page) :is(.grid-layout,main,.shell,.stock,.brief-page,.brief-columns,.brief-sources .table-scroll){display:block!important;border:none!important;box-shadow:none!important;margin:0!important;padding:0!important;overflow:visible!important}
+  body:has(.brief-page) .brief-columns{columns:1;margin-top:12pt!important}
+  .brief-item{padding:8pt 0;break-inside:auto}.brief-page h3{break-after:avoid}.brief-item dl>div,.brief-item a,.brief-item p{break-inside:avoid}
+  .brief-page .brief-item dl>div{grid-template-columns:1fr 1fr 1.6fr;padding:3px 0}
+  .brief-item small{grid-column:auto;text-align:right}.brief-sources table{table-layout:fixed}
+}

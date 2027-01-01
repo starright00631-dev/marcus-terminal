@@ -1,0 +1,48 @@
+import { expect, test } from '@playwright/test'
+
+test('私有资料可离线摘录、回看和删除，删除资料后笔记仍保留', async ({ page }) => {
+  await page.goto('/#journal/600519')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const open = () => button('个人资料库').click()
+  const title = '本机测试 · 渠道走访记录'
+  const save = () =>
+    page.waitForResponse((r) => r.url().endsWith('/api/workspace') && r.request().method() === 'POST')
+
+  await open()
+  await button('导入第一份资料').click()
+  await page.getByLabel('报告日期').fill('2026-09-01')
+  await page.getByLabel('标题', { exact: true }).fill(title)
+  await button('粘贴文字').click()
+  await page.getByLabel('资料正文').fill('本周渠道库\n存下降，需跟踪下月回款。')
+  await button('存入资料库').click()
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  await page.getByLabel('搜索资料库').fill('库存')
+  await button('搜索').click()
+  await expect(page.getByLabel('本页文字').locator('mark')).toHaveText(/库\s*存/)
+  await button('摘录匹配段落').click()
+  const text = await page.getByLabel('笔记内容').inputValue()
+  expect(text).toContain('600519.SH')
+  expect(text).toContain('2026-09-01')
+  expect(text).toContain('第 1 节')
+  expect(text).toMatch(/资料库 [0-9a-f]{12}/)
+  const [saved] = await Promise.all([save(), button('保存笔记').click()])
+  expect(saved.ok()).toBeTruthy()
+
+  await page.reload()
+  await open()
+  await page.getByText(/从本篇保存的笔记/).click()
+  await page.getByRole('button', { name: /编辑笔记.*下月回款/ }).click()
+  await expect(page.getByLabel('笔记内容')).toHaveValue(text)
+  await button('取消').click()
+  page.once('dialog', (dialog) => dialog.accept())
+  await button('删除资料').click()
+  await expect(button('导入第一份资料')).toBeVisible()
+
+  await button('条件与笔记').click()
+  const note = page.getByRole('article').filter({ hasText: title })
+  await expect(note).toContainText('下月回款')
+  page.once('dialog', (dialog) => dialog.accept())
+  const [deleted] = await Promise.all([save(), note.getByTitle('删除笔记').click()])
+  expect(deleted.ok()).toBeTruthy()
+  await expect(note).toHaveCount(0)
+})
