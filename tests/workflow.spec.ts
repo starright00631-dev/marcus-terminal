@@ -1,0 +1,122 @@
+import {expect,test, type Page} from '@playwright/test'
+import {initial} from '../ui/model'
+import {readFile} from 'node:fs/promises'
+
+const action=(page:Page,name:string)=>page.getByRole('button',{name,exact:true})
+async function save(page:Page,run:()=>Promise<void>){
+  const [resp]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/workspace')&&r.request().method()==='POST'),run()])
+  expect(resp.ok()).toBeTruthy()
+  await expect(page.locator('.save-state')).toHaveText('本机')
+}
+test.beforeEach(async({page,request})=>{
+  const res=await request.get('/api/workspace')
+  const version=(await res.json()).version
+  expect((await request.post('/api/workspace',{data:{version,data:initial}})).ok()).toBeTruthy()
+  page.on('pageerror',error=>{throw error})
+})
+
+test('日常发现由同一筛选条件重现，保存后能从本地重开',async({page})=>{
+  await page.goto('/')
+  await expect(page.locator('h1')).toHaveText('今日工作台')
+  await expect(page.locator('.daily-watch')).toContainText('已保存今日参照')
+  const scan=page.locator('.daily-discover')
+  await expect(scan.locator('tbody tr')).toHaveCount(1)
+  await expect(scan).toContainText('美的集团')
+  await scan.getByRole('button',{name:/查看全部 1 家/}).click()
+  await expect(page.getByLabel('最小值').first()).toHaveValue('10')
+  await expect(page.getByLabel('最大值').last()).toHaveValue('-10')
+  await expect(page.locator('.screen-table tbody tr')).toHaveCount(1)
+  await action(page,'保存条件').click()
+  await page.getByPlaceholder('筛选名称').fill('分化验证')
+  await save(page,()=>action(page,'保存').click())
+  await page.reload()
+  await action(page,'分化验证').click()
+  await expect(page.locator('.screen-table tbody tr')).toHaveCount(1)
+  await action(page,'重置全部').click()
+  await page.getByLabel('选择 美的集团').check()
+  await page.getByLabel('选择 贵州茅台').check()
+  await save(page,()=>page.getByRole('button',{name:/对比已选 2/}).click())
+  await expect(page.locator('main')).toContainText('90 个共同交易日')
+  await expect(page.locator('canvas').first()).toBeVisible()
+  await expect(page.locator('.compare-table')).toContainText('最大回撤')
+})
+
+test('搜索区分同号指数和银行，支持拼音及港美股',async({page})=>{
+  await page.goto('/#stock/600519/overview')
+  const input=page.getByLabel('搜索证券')
+  await expect(page.locator('.watch-rows')).toContainText('贵州茅台')
+  for (const [term,target] of [['000001','000001'],['sh000001','sh000001'],['ndsd','300750'],['00700','hk00700'],['AAPL','usAAPL']]){
+    await page.keyboard.press('Control+k')
+    await input.fill(term)
+    await input.press('Enter')
+    await expect(page).toHaveURL(new RegExp('#stock/'+target+'/overview$'))
+    await expect(page.locator('.price-chart canvas').first()).toBeVisible()
+  }
+  await action(page,'数据与设置').click()
+  await expect(page.getByLabel('境外财务链接')).toHaveValue(/\/api\/csv\/global\?code=usAAPL$/)
+  await action(page,'关闭').click()
+  await input.fill('hkHSI')
+  await input.press('Enter')
+  await action(page,'数据与设置').click()
+  await expect(page.getByLabel('境外财务链接')).toHaveCount(0)
+})
+
+test('导入跨币种持仓、单日汇率、冲击、退出再打开及完整备份',async({page})=>{
+  await page.goto('/#portfolio/600519')
+  await action(page,'从 Excel 粘贴').click()
+  const field=page.getByRole('textbox',{name:'粘贴持仓',exact:true})
+  await field.fill('600519 1 900 CNY\n600519 1 910 CNY')
+  await expect(action(page,'确认导入')).toBeDisabled()
+  await field.fill('代码\t股数\t成本\t币种\n600519.SH\t1\t900\tCNY\n00700.HK\t2\t240\tHKD\nAAPL\t3\t145\tUSD')
+  await save(page,()=>action(page,'确认导入').click())
+  // 1000 + 2*250*0.9 + 3*150*7 = 4600. A partial new FX row must not be combined with an old one.
+  const total=page.locator('.fx-numbers strong')
+  await expect(total).toHaveText('4,600.00')
+  await expect(page.locator('.exposure')).toContainText('2026-06-30')
+  await page.getByLabel('外币汇率变动').fill('-10')
+  await expect(page.locator('.exposure .shock')).toContainText('-360.00')
+  await action(page,'USD').click()
+  await expect(total).toHaveText('657.14')
+  await page.reload()
+  await expect(total).toHaveText('4,600.00')
+  const [book]=await Promise.all([page.waitForEvent('download'),action(page,'导出 Excel').click()])
+  expect((await readFile(await book.path())).subarray(0,2).toString()).toBe('PK')
+  await action(page,'数据与设置').click()
+  const [archive]=await Promise.all([page.waitForEvent('download'),action(page,'迁移全部资料 ZIP').click()])
+  expect((await readFile(await archive.path())).includes(Buffer.from('MarcusData/marcus.sqlite'))).toBe(true)
+})
+
+test('简报自动剔除个人记录，按需选入，并披露缺项',async({page})=>{
+  await page.goto('/#stock/600519/brief')
+  await expect(page.locator('.brief-page')).toContainText('模拟公告')
+  await expect(page.locator('.brief-page')).toContainText('测试中此数据源离线')
+  await action(page,'写笔记').click()
+  await page.getByLabel('笔记内容').fill('内部记录_请勿外发')
+  await save(page,()=>action(page,'保存笔记').click())
+  const markdown=async()=>{
+    const [file]=await Promise.all([page.waitForEvent('download'),action(page,'Markdown').click()])
+    return readFile(await file.path(),'utf8')
+  }
+  const publicText=await markdown()
+  expect(publicText).toContain('来源及缺项')
+  expect(publicText).toContain('模拟公告')
+  expect(publicText).not.toContain('内部记录')
+  await page.locator('.brief-toggle input').check()
+  expect(await markdown()).toContain('内部记录')
+  await action(page,'存到笔记').click()
+  await expect(page.getByLabel('笔记内容')).toHaveValue(/模拟公告/)
+})
+
+test('窄屏可直达完整导航和日历，浏览器返回保留来源页面',async({page})=>{
+  await page.setViewportSize({width:320,height:800})
+  await page.goto('/')
+  await expect(page.locator('.daily-discover')).toBeVisible()
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320)
+  expect(await page.locator('.top-nav').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+  await action(page,'完整日历').click()
+  await expect(page.getByRole('heading',{name:'分红与财报日历'})).toBeVisible()
+  await action(page,'笔记复盘').click()
+  await expect(page).toHaveURL(/\/review$/)
+  await page.goBack()
+  await expect(page.getByRole('heading',{name:'分红与财报日历'})).toBeVisible()
+})

@@ -241,18 +241,114 @@ class StatementSources(unittest.TestCase):
     shutil.which("node") and (ROOT / "node_modules/vite").is_dir(), "run npm ci for UI math"
 )
 class ValuationMath(unittest.TestCase):
+    def test_slot_models_price_differences_hurdles_and_export(self):
+        script = """
+        import {createServer} from 'vite'
+        import {json} from 'node:stream/consumers'
+        const server=await createServer({
+          configFile:false,logLevel:'silent',server:{middlewareMode:true,ws:false,watch:null},
+          optimizeDeps:{noDiscovery:true}
+        })
+        try {
+          const {scenarioResults,comparisonSheet}=await server.ssrLoadModule('/ui/Finance.tsx')
+          const jobs=await json(process.stdin)
+          const results=jobs.map(([m,b])=>[scenarioResults(m,b),comparisonSheet(m,b).rows])
+          process.stdout.write(JSON.stringify(results,(_,v)=>typeof v==='number'&&!Number.isFinite(v)?'Invalid':v))
+        } finally {await server.close()}
+        """
+        basis = dict(period="2026-06-30", price=10, bps=10, revenue=10_000_000_000, financial=False)
+        pe = dict(method="pe", period="2026-06-30", growth="0", shares="10", margin="10", pe="10")
+        pb = dict(method="pb", period="2026-06-30", roe=10, payout=25, pb=1)
+        by_income = dict(
+            low=pe | dict(period="2026-03-31", growth="-20", pe="8"),
+            base=pe,
+            high=pe | dict(growth=20, margin=15, shares=9, pe=12),
+        )
+        by_equity = dict(
+            low=pb | dict(roe=-10, payout=0, pb=0.9), base=pb, high=pb | dict(pb=1.2, payout=100)
+        )
+        mixed = dict(base=pe, high=pb)
+        jobs = [
+            (by_income, basis),
+            (by_equity, basis | dict(financial=True)),
+            (mixed, basis),
+            (mixed, basis | dict(financial=True)),
+            (mixed, basis | dict(revenue=None, bps=None)),
+            (dict(low=pe), basis | dict(price=None)),
+            (dict(high=pe), basis | dict(price=12, revenue=15_000_000_000, period="2026-09-30")),
+            (
+                dict(
+                    low=pe | dict(shares=0),
+                    base=pb | dict(payout=101),
+                    high=pb | dict(roe=-5, payout=2),
+                ),
+                basis,
+            ),
+        ]
+        results = json.loads(
+            subprocess.check_output(
+                ["node", "--input-type=module", "-e", script],
+                input=json.dumps(jobs).encode(),
+                cwd=ROOT,
+                timeout=45,
+            )
+        )
+        income, book, mix, bank, no_basis, no_quote, revised, invalid = [entry[0] for entry in results]
+        for values, prices in ((income, [6.4, 10, 24]), (book, [8.1, 10.75, 12])):
+            for case, expected in zip(values, prices, strict=True):
+                self.assertAlmostEqual(case["price"], expected)
+                self.assertAlmostEqual(case["gap"], 100 * (expected / 10 - 1))
+                self.assertAlmostEqual(case["delta"], expected - prices[1])
+                self.assertAlmostEqual(case["operations"] + case["repricing"], case["delta"])
+                self.assertAlmostEqual(case["required"] * case["perShare"], 10)
+                self.assertAlmostEqual(case["hurdle"] * case["inputs"]["multiple"], 10)
+        self.assertTrue(income[0]["old"])
+        self.assertFalse(income[1]["old"])
+        self.assertAlmostEqual(income[2]["operations"], 10)
+        self.assertAlmostEqual(income[2]["repricing"], 4)
+        self.assertAlmostEqual(income[2]["sensitivity"], 1.6)
+        self.assertAlmostEqual(income[2]["implied"], 6.25)
+        self.assertAlmostEqual(income[2]["headroom"], 8.75)
+        self.assertAlmostEqual(book[1]["sensitivity"], 0.075)
+        self.assertAlmostEqual(book[1]["implied"], 0)
+        self.assertAlmostEqual(book[2]["sensitivity"], 0)
+        self.assertIsNone(book[2]["implied"])
+        self.assertIsNone(book[2]["headroom"])
+        self.assertIsNone(mix[0])
+        self.assertAlmostEqual(mix[2]["delta"], 0.75)
+        self.assertIsNone(mix[2]["operations"])
+        self.assertIsNone(mix[2]["repricing"])
+        self.assertTrue(bank[1]["blocked"])
+        self.assertIsNone(bank[1]["price"])
+        self.assertIsNone(bank[2]["delta"])
+        for entry in [*no_basis[1:], *invalid]:
+            self.assertIsNone(entry["price"])
+        self.assertEqual(no_quote[0]["price"], 10)
+        for key in ("gap", "implied", "required", "hurdle", "delta", "headroom"):
+            self.assertIsNone(no_quote[0][key])
+        self.assertEqual(revised[2]["price"], 15)
+        self.assertAlmostEqual(revised[2]["gap"], 25)
+        self.assertTrue(revised[2]["old"])
+        worksheet = {key: cells for key, *cells in results[0][1]}
+        self.assertEqual(worksheet["指标"], ["保守", "基准", "乐观"])
+        self.assertEqual(worksheet["保存时财期"], ["2026-03-31", "2026-06-30", "2026-06-30"])
+        self.assertEqual(worksheet["状态"], ["新财期重算，请复核", "同财期", "同财期"])
+        self.assertEqual(worksheet["情景期末"], ["2027-06-30"])
+        self.assertEqual(worksheet["假设股数（亿股）"], [10, 10, 9])
+        self.assertEqual(worksheet["每股情景价（元）"], [r["price"] for r in income])
+
     def test_prices_and_inverses_in_actual_ui(self):
         # Call the same TypeScript implementation as the screen, without DOM, network or a server port.
         script = """
         import {createServer} from 'vite'
-        import {readFileSync} from 'node:fs'
+        import {json} from 'node:stream/consumers'
         const server=await createServer({
           configFile:false,logLevel:'silent',server:{middlewareMode:true,ws:false,watch:null},
           optimizeDeps:{noDiscovery:true}
         })
         try {
           const {project}=await server.ssrLoadModule('/ui/Finance.tsx')
-          const inputs=JSON.parse(readFileSync(0,'utf8'))
+          const inputs=await json(process.stdin)
           process.stdout.write(JSON.stringify(inputs.map(project)))
         } finally {await server.close()}
         """

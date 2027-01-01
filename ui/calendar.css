@@ -1,0 +1,220 @@
+.ac-calendar {
+  min-width: 0;
+}
+.ac-calendar .group-trigger {
+  color: var(--blue);
+  font-size: 13px;
+  max-width: 175px;
+}
+.ac-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--line);
+}
+.ac-summary button {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-right: 1px solid var(--line);
+  min-width: 0;
+}
+.ac-summary button:last-child {
+  border-right: 0;
+}
+.ac-summary button:hover {
+  background: #f6f9ff;
+}
+.ac-summary button:focus-visible {
+  outline-offset: -3px;
+}
+.ac-summary strong {
+  font-size: 19px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.ac-summary span {
+  color: var(--muted);
+  font-size: 12px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ac-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px 14px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.ac-calendar .ranges {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.ac-filter .ranges button {
+  min-height: 30px;
+  font-size: 13px;
+}
+.ac-filter .ranges .on {
+  font-weight: 600;
+}
+.ac-filter input {
+  width: 170px;
+}
+.ac-table {
+  max-height: min(72vh, 730px);
+}
+.ac-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.ac-table .data-table thead th.pin {
+  z-index: 3;
+}
+.ac-table .data-table th:nth-child(4),
+.ac-table .data-table td:nth-child(4),
+.ac-table .data-table th:nth-child(3),
+.ac-table .data-table td:nth-child(3) {
+  text-align: left;
+}
+.ac-table td small {
+  display: block;
+  max-width: 250px;
+  white-space: normal;
+  margin-top: 2px;
+  font-size: 11px;
+}
+.ac-table .data-table td {
+  padding-block: 9px;
+}
+.ac-table td .security {
+  white-space: nowrap;
+}
+.ac-table .ac-ref .link {
+  vertical-align: middle;
+}
+.ac-table .ac-ref a {
+  margin-left: 13px;
+}
+.ac-today {
+  font-weight: 600;
+  color: var(--blue);
+}
+.ac-detail > p {
+  margin: 0 0 8px;
+  line-height: 1.65;
+}
+.ac-detail small {
+  display: block;
+  margin: 12px 0;
+}
+.ac-amounts {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1fr;
+  gap: 7px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: #f5f8fd;
+  border-radius: 5px;
+}
+.ac-amounts dt,
+.ac-dates dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.ac-amounts dd {
+  font-size: 14px;
+  font-weight: 600;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.ac-dates {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.ac-dates > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ac-sum {
+  color: var(--blue);
+  overflow-wrap: anywhere;
+}
+.ac-footer,
+.ac-coverage {
+  padding: 11px 16px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.83;
+  overflow-wrap: anywhere;
+}
+.ac-footer {
+  border-top: 1px solid var(--line);
+}
+.ac-coverage {
+  background: #fff7e6;
+  color: #855009;
+}
+.ac-coverage summary {
+  cursor: pointer;
+}
+@media (max-width: 800px) {
+  .ac-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ac-summary button {
+    padding: 10px 12px;
+    gap: 2px;
+  }
+  .ac-summary button:nth-child(2) {
+    border-right: 0;
+  }
+  .ac-summary button:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  .ac-summary strong {
+    font-size: 17px;
+  }
+}
+@media (max-width: 620px) {
+  .ac-filter,
+  .ac-footer {
+    padding: 10px;
+  }
+  .ac-filter .line {
+    width: 100%;
+  }
+  .ac-filter input {
+    flex: 1 1 113px;
+  }
+  .ac-filter select {
+    flex: 1 1 110px;
+  }
+  .ac-filter .ranges button {
+    font-size: 12px;
+    padding: 4px 5px;
+  }
+  .ac-table .data-table .pin {
+    padding-inline: 8px;
+  }
+  .ac-summary button {
+    padding: 9px;
+  }
+  .ac-summary small,
+  .ac-summary span {
+    font-size: 11px;
+  }
+  .ac-amounts {
+    padding: 8px 7px;
+    gap: 4px;
+  }
+}

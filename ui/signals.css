@@ -1,0 +1,124 @@
+.sig-panel {
+  container: sig / inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sig-panel .panel-head { padding-block: 10px }
+.sig-row {
+  display: grid;
+  grid-template-columns: 102px minmax(0,1fr) 126px;
+  gap: 0 14px;
+  border-bottom: 1px solid var(--line);
+  padding: 15px 16px 12px;
+  align-items: start;
+}
+.sig-issuer {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding-top: 1px;
+}
+.sig-issuer button {
+  color: #153f92;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.5;
+  text-align: left;
+}
+.sig-issuer button:hover,.sig-foot button:hover,.sig-proof summary:hover { text-decoration: underline }
+.sig-issuer small { font-size: 12px; font-variant-numeric: tabular-nums }
+.sig-issuer>span { color:#4c6688; font-size: 11px; padding: 1px 6px; background:#edf3fa; border-radius:3px }
+.sig-text { min-width:0; grid-row:span 2 }
+.sig-text h3 { font-size:14px; line-height:1.55; font-weight:650; color:var(--ink) }
+.sig-text>p { margin:4px 0 7px; line-height:1.75; color:#445870 }
+.sig-foot {
+  display: flex;
+  align-items: center;
+  gap: 3px 12px;
+  flex-wrap: wrap;
+  font-size:12px;
+  color: var(--muted);
+}
+.sig-foot button,.sig-foot a,.sig-proof a {
+  color: var(--blue);
+  display: inline-flex;
+  gap:4px;
+  align-items:center;
+}
+.sig-metric {
+  display:grid;
+  gap:3px;
+  justify-items: end;
+  text-align: right;
+}
+.sig-metric strong {color:#173661; font-size:16px; font-weight:650; line-height:1.45; font-variant-numeric:tabular-nums}
+.sig-proof {
+  grid-column: 3;
+  justify-self: end;
+  align-self: end;
+  color: var(--muted);
+  font-size:12px;
+  line-height:1.65;
+}
+.sig-proof summary,.sig-status summary {
+  display:flex;
+  align-items:center;
+  gap:4px;
+  list-style:none;
+  cursor:pointer;
+}
+.sig-proof summary::-webkit-details-marker,.sig-status summary::-webkit-details-marker { display:none }
+.sig-proof[open]{grid-column:1/-1;justify-self:stretch}
+.sig-proof[open] summary{justify-self:end;justify-content:flex-end;color:var(--blue)}
+.sig-proof[open] summary svg,.sig-status details[open] summary svg{transform:rotate(180deg)}
+.sig-proof>div {
+  padding:10px 14px;
+  background:#f4f8fd;
+  border-left:2px solid #789de8;
+  color:#405a78;
+  margin-top:6px;
+  line-height:1.9;
+}
+.sig-proof>div>a{margin-right:14px}
+.sig-proof>div p:last-child{color:var(--muted)}
+.sig-empty {
+  text-align:center;
+  color:var(--muted);
+  min-height:126px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:24px;
+  line-height:1.8;
+}
+.sig-status {
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-start;
+  flex-wrap:wrap;
+  padding:10px 16px;
+  gap:6px;
+  color:var(--muted);
+  font-size:12px;
+}
+.sig-status details {flex:1 1 285px}
+.sig-status summary {flex-wrap:wrap;gap:3px 9px}
+.sig-status summary span:last-of-type {color:var(--blue)}
+.sig-status p {line-height:1.8;margin-top:8px}
+.sig-status ul {padding:0;margin:8px 0 0;list-style:none}
+.sig-status li {display:flex;justify-content:space-between;gap:5px 14px;flex-wrap:wrap;padding:5px 0;border-top:1px solid var(--line)}
+.sig-status li b {font-weight:500;color:var(--ink)}
+.sig-status .link {font-size:12px}
+@container sig (max-width:720px){
+  .sig-row {grid-template-columns: minmax(0,1fr) auto;gap:6px 10px;padding:12px}
+  .sig-issuer {display:flex;gap:4px 9px;align-items:baseline;flex-wrap:wrap}
+  .sig-issuer small {font-size:11px}
+  .sig-metric {gap:0;align-self:start}
+  .sig-metric strong {font-size:14px}
+  .sig-metric small {font-size:11px}
+  .sig-text {grid-column:1/-1;grid-row:2}
+  .sig-text h3{font-size:13px}
+  .sig-proof { grid-column:1/-1;justify-self:start }
+  .sig-proof[open] summary {justify-content:flex-start;justify-self:start}
+  .sig-status {padding:10px 12px}
+}

@@ -9,6 +9,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import ProxyHandler, build_opener
 
+MACRO = ("rates", "indicators", "indicator")
 TABLES = (
     "quotes",
     "bars",
@@ -19,6 +20,8 @@ TABLES = (
     "snapshot",
     "filings",
     "reports",
+    "calendar",
+    *MACRO,
 )
 
 
@@ -39,10 +42,12 @@ def table(dataset, *, port=8765, reject_stale=False, **params):
     except (URLError, TimeoutError) as exc:
         raise ConnectionError(f"请确认 Marcus 正在本机端口 {port} 运行") from exc
     rows = list(csv.DictReader(io.StringIO(text, newline="")))
-    required = {"code", "retrieved", "source", "stale", "warning"}
+    required = {"date" if dataset in MACRO else "code", "retrieved", "source", "stale", "warning"}
     if dataset == "global":
         # Keep the source periods for reconstructed quarterly flows as text.
         required.update({"period", "derived"})
+    if dataset == "calendar":
+        required.update({"period", "kind", "status"})
     if not rows or not required.issubset(rows[0]):
         raise ValueError("没有可用记录或表结构有变化")
     if reject_stale and any(row["stale"] == "1" for row in rows):

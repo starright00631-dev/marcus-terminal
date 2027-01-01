@@ -562,7 +562,8 @@ function Reader({ file, close, onClip }: { file: Filing; close: () => void; onCl
   )
 }
 function BrokerDesk({ code, onClip, annual }: Workspace & { annual: (year: number) => void }) {
-  const [lookback, setLookback] = useState('180')
+  const [fromSignals] = useState(() => location.hash.endsWith('/research-reports'))
+  const [lookback, setLookback] = useState(fromSignals ? '90' : '180')
   const [period, setPeriod] = useState<number>()
   const [asof, setAsof] = useState('')
   const [raw, showRaw] = useState(false)
@@ -578,6 +579,7 @@ function BrokerDesk({ code, onClip, annual }: Workspace & { annual: (year: numbe
   const years = data?.years ?? []
   const year =
     years.find((y) => y.year === period) ??
+    years.find((y) => fromSignals && !asof && y.year === Number(data?.asOf.slice(0, 4)) && y.windows[lookback]?.count) ??
     years.find((y) => !y.released && y.windows[lookback]?.count) ??
     years.find((y) => y.windows[lookback]?.count) ??
     years.find((y) => y.year === data?.baseYear) ??

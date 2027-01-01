@@ -9,6 +9,12 @@
 .top-nav{gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none}
 .top-nav>button{height:100%;padding:0 clamp(10px,1.1vw,21px);gap:7px;display:flex;align-items:center;position:relative;white-space:nowrap;color:#c9d6eb;font-size:14px}
 .top-nav>button.current,.top-nav>button:hover{color:white;background:#203b62}
+.top-nav .nav-compact{display:none}
+@media(max-width:530px){
+ .top-nav>button span:not(.nav-compact){display:none}
+ .top-nav>button .nav-compact{display:inline;font-size:13px}
+ .top-nav>button>em{top:0;right:-1px;padding:0 3px;font-size:9px}
+}
 .top-nav .current:after{content:'';height:3px;background:#76acff;position:absolute;inset:auto 0 0}
 .top-nav em{position:absolute;top:6px;right:2px;font-size:10px;font-style:normal;color:white;border-radius:8px;padding:0 5px;background:#cf4053}
 .top-actions{margin-left:auto;gap:15px}

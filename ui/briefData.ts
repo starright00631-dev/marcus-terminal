@@ -59,7 +59,7 @@ export function makeBrief(input:Inputs){
       if(number(dom.ttm?.profit))earnings.facts.push(fact('滚动归母净利润',dom.ttm.profit,money,'截至 '+period+' 的 12 个月','amount'))
       const bridge=dom.bridge?.quarter
       if(bridge&&number(bridge.delta)&&number(bridge.recurring)&&number(bridge.other)){
-        earnings.lines.push('最近单季归母净利润同比变动 '+amount(bridge.delta,true)+' 元。其中扣非部分变动 '+amount(bridge.recurring,true)+' 元，非经常损益变动 '+amount(bridge.other,true)+' 元。')
+        earnings.lines.push('最近单季归母净利润同比变动 '+amount(bridge.delta,true)+'元。其中扣非部分变动 '+amount(bridge.recurring,true)+'元，非经常损益变动 '+amount(bridge.other,true)+'元。')
         if(bridge.delta*bridge.recurring<0)checks.push('单季归母与扣非利润的变动方向相反。非经常性项目改变了利润增长的方向，需查当期明细。')
       }
       earnings.lines.push(...dom.flags)
@@ -140,7 +140,7 @@ export function makeBrief(input:Inputs){
     for(const n of notes)mine.lines.push(n.at.slice(0,10)+' · '+n.text)
     sections.push(mine)
   }
-  if(checks.length)sections.push({...section('需要核对的变化'),lines:checks})
+  if(checks.length)sections.unshift({...section('需要核对的变化'),lines:checks})
   const foot='按公开资料和明确规则整理。历史数据可能已重述。— 表示缺数或不可比。'
   return {day,title,sections,sources,foot,peers,samples}
 }

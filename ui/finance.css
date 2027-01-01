@@ -669,6 +669,9 @@
   justify-content: flex-end;
   gap: 13px;
 }
+.fin-case-table thead th small {
+  display: block;
+}
 .fin-case-table .fin-case-line :is(td, th) {
   font-weight: 600;
   color: var(--ink);
@@ -776,6 +779,29 @@
   }
 }
 @container (max-width: 510px) {
+  .fin-cases {
+    padding-inline: 10px;
+  }
+  .fin-case-table {
+    min-width: 305px;
+  }
+  .fin-case-table :is(td, th) {
+    padding: 7px 3px;
+  }
+  .fin-case-table th:first-child {
+    min-width: 88px;
+    width: 32%;
+  }
+  .fin-case-table thead th span {
+    display: block;
+    white-space: nowrap;
+  }
+  .fin-case-table thead th div {
+    gap: 9px;
+  }
+  .fin-case-table tbody tr:first-child td {
+    font-size: 14px;
+  }
   .fin-highlight {
     grid-template-columns: 1fr;
   }

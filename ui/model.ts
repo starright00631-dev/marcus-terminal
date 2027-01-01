@@ -1,4 +1,4 @@
-import type {Factor, Quote, Security, Bar} from './api'
+import type {Factor, Quote, Security, Bar, Resource, Factors} from './api'
 
 export const indices:Record<string,string>={sh000001:'上证指数',sz399001:'深证成指',sz399006:'创业板指',sh000300:'沪深300',sh000688:'科创50',sh000905:'中证500',sz899050:'北证50',hkHSI:'恒生指数',hkHSTECH:'恒生科技指数',hkHSCEI:'恒生国企', 'us.INX':'标普500','us.IXIC':'纳斯达克','us.DJI':'道琼斯'}
 export const presets:Security[]=[
@@ -39,14 +39,14 @@ export function quotesPath(codes:string[]) {
 }
 export function barsPath(c:string,adj='qfq'){return '/api/bars?code='+c+'&adjustment='+adj}
 
-export const pages={stock:'个股研究',screen:'市场选股',compare:'对比分析',macro:'宏观利率',portfolio:'我的组合',journal:'研究跟踪'}
-export const panels={overview:'行情概览',finance:'财务分析',reports:'公告与研报',valuation:'估值推演',brief:'研究简报',notes:'研究笔记'}
+export const pages={today:'今日工作台',stock:'个股研究',screen:'市场选股',compare:'对比分析',macro:'宏观利率',portfolio:'我的组合',journal:'研究跟踪'}
+export const panels={overview:'行情概览',finance:'财务分析',reports:'公告与研报',valuation:'估值推演',brief:'研究简报',calendar:'分红日历',notes:'研究笔记'}
 export type Page=keyof typeof pages
 export type Tab=keyof typeof panels
 export type Nav={page:Page;tab:Tab;code:string}
 export function readNav():Nav{
   const [p,c,t]=location.hash.slice(1).split('/')
-  return {page:Object.hasOwn(pages,p)?p as Page:'stock',code:isCode(c)?c:'600519',tab:Object.hasOwn(panels,t)?t as Tab:'overview'}
+  return {page:Object.hasOwn(pages,p)?p as Page:'today',code:isCode(c)?c:'600519',tab:Object.hasOwn(panels,t)?t as Tab:'overview'}
 }
 export type Holding={shares:number;cost:number;currency:string}
 export type Note={id:string;code:string;text:string;at:string;due:string;done:boolean;price?:number|null;day?:string}
@@ -71,6 +71,15 @@ export type Merged={code:string;name:string;q?:Quote;f?:Factor}
 export const hitRule=(r:Rule,s:Merged)=>{
   const v=r.field==='price'||r.field==='pct'?s.q?.[r.field]:s.f?.[r.field]
   return {value:v,hit:number(v)?(r.op==='gte'?v>=r.value:v<=r.value):null}
+}
+export function evaluateRule(r:Rule,q:Quote|undefined,f:Factor|undefined,prices:Resource<Quote[]>,fundamentals:Resource<Factors>){
+  const cash=r.field==='price'||r.field==='pct'
+  const source=cash?prices:fundamentals
+  const stale=!!(source.meta?.stale||source.error||(cash&&q&&!prices.data?.some(x=>x.code===r.code)))
+  const {value,hit}=hitRule(r,{code:r.code,name:r.code,q,f})
+  const day=cash?q?.day:f?.period
+  const status=hit===null?'缺少数据':stale?'缓存 · 暂停判断':!day?'日期缺失':hit?'已触发':'未触发'
+  return {r,value,hit:stale||!day?null:hit,day,status,cash}
 }
 export function priceMove(rows:Bar[],n:number){
   const then=rows.at(-n-1)?.close,last=rows.at(-1)?.close

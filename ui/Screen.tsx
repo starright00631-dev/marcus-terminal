@@ -1,11 +1,12 @@
-import {useMemo,useState} from 'react'
+import {lazy,Suspense,useMemo,useState} from 'react'
 import {ArrowDown,ArrowUp,ArrowUpDown,ChevronLeft,ChevronRight,Columns3,Filter,Plus,Save,X} from 'lucide-react'
 import {useDesk} from './workspace'
 import {useData,exportBook} from './api'
 import type {Factors,Quote,Factor,Sheet} from './api'
 import {fmt,pct,tone,segment,shortPeriod,number,isoDay,label,dayTime} from './model'
 import type {Merged,Screen,Filter as Bound} from './model'
-import {Dialog,Export,Follow,Load,Refresh} from './Common'
+import {Dialog,Export,Follow,Load} from './Common'
+const ScreenTracking=lazy(()=>import('./ScreenTracking').then(m=>({default:m.ScreenTracking})))
 const empty:Screen={board:'',sector:'',watch:false,noST:false,period:'latest',sort:'amount',desc:true,filters:[]}
 type Column={id:string;name:string;unit:string;v:(m:Merged)=>number|null|undefined;direction?:boolean}
 export const columns:Column[]=[
@@ -110,7 +111,7 @@ export function Screener({criteria:set,apply}:{criteria:Screen;apply:(s:Screen)=
   const invalid=set.filters.some(f=>f.min&&f.max&&Number(f.min)>Number(f.max))
   const loading=(!market.data&&market.loading)||(!financial.data&&financial.loading)
   const sliced=rows.slice(idx*limit,idx*limit+limit)
-  const displayed=columns.filter(c=>visible.includes(c.id))
+  const displayed=columns.filter(c=>visible.includes(c.id)||set.filters.some(f=>f.field===c.id))
   const leader=ranked.slice(0,3),laggard=ranked.slice(-3).reverse()
   const day=market.data?.day||'暂无行情'
   return <div className="stack">
@@ -156,6 +157,7 @@ export function Screener({criteria:set,apply}:{criteria:Screen;apply:(s:Screen)=
         {invalid&&<p className="warning">最小值不能大于最大值。</p>}
       </div>
     </section>
+    {!!desk.screens.length&&<Suspense fallback={null}><ScreenTracking apply={s=>{pick([]);turn(0);apply(s)}}/></Suspense>}
     <section className="panel">
       <div className="panel-head flex-wrap">
         <div className="line"><h2>{rows.length.toLocaleString()} 家</h2><span className="muted">匹配结果　{set.sector}</span>

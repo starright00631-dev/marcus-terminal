@@ -1551,7 +1551,7 @@ function Model({
               disabled={!!reason}
               onClick={() => {
                 const model = current()
-                setDraft(model)
+                setDraft({ ...draft, ...model })
                 onSave(model)
               }}
             >
@@ -1677,10 +1677,11 @@ function Model({
               ))}
             </div>
             {hasScenarios && (
-              <label className="fin-inline">
-                本表对照价
+              <div className="fin-inline">
+                <label htmlFor="case-reference">本表对照价</label>
                 <span className="fin-number">
                   <input
+                    id="case-reference"
                     type="number"
                     min="0"
                     step="any"
@@ -1698,7 +1699,7 @@ function Model({
                 ) : (
                   <small>{q?.day ?? '行情暂缺'}</small>
                 )}
-              </label>
+              </div>
             )}
           </div>
           <div className="fin-case-note" role="status">
@@ -1722,7 +1723,9 @@ function Model({
                 <table className="fin-case-table">
                   <thead>
                     <tr>
-                      <th scope="col">情景期末　{fwd(row.period)}</th>
+                      <th scope="col">
+                        情景期末 <span>{fwd(row.period)}</span>
+                      </th>
                       {slots.map((slot, i) => (
                         <th key={slot} scope="col">
                           <b>{slotLabel[slot]}</b>

@@ -7,9 +7,10 @@ import threading
 import time
 import zlib
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 
-from .net import Invalid, Unavailable, stamp
+from .net import Invalid, Unavailable, is_offline, positive, stamp
 from .validation import validate
 
 logger = logging.getLogger("marcus")
@@ -17,6 +18,41 @@ logger = logging.getLogger("marcus")
 
 def encode(data):
     return json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+
+
+def _observation(row):
+    """Local exchange time. Normalize both HH:MM and HH:MM:SS before sorting."""
+    try:
+        value = row["day"] + "T" + (row.get("time") or "00:00")
+        return datetime.fromisoformat(value).isoformat(timespec="seconds")
+    except (KeyError, AttributeError, TypeError, ValueError):
+        return ""
+
+
+def _stored_observation(content):
+    try:
+        return _observation(json.loads(content))
+    except (ValueError, TypeError):
+        return ""
+
+
+def _offline_packet(ts, data):
+    if data is None:
+        raise Unavailable("离线模式，本机暂无这项数据的缓存")
+    seconds = max(0, int(time.time() - ts))
+    age = "不足 1 分钟"
+    for divisor, unit in ((86400, "天"), (3600, "小时"), (60, "分钟")):
+        if seconds >= divisor:
+            age = f"约 {seconds // divisor} {unit}"
+            break
+    return dict(
+        data=data,
+        fetched=stamp(ts),
+        cached=True,
+        stale=True,
+        ageSeconds=seconds,
+        warning=f"离线模式，显示本机缓存，距取数{age}",
+    )
 
 
 class Conflict(Exception):
@@ -67,10 +103,14 @@ class Store:
     def remember_quotes(self, rows, ts):
         """Keep last known prices across changes of watchlist and request batching."""
         with self.db() as db:
+            # A slower snapshot fetched later may contain an earlier trade.
+            # Replace the entire row atomically, never fields from different times.
+            db.create_function("observed", 1, _stored_observation, deterministic=True)
             db.executemany(
                 "INSERT INTO price_cache VALUES(?,?,?) ON CONFLICT(code) DO UPDATE SET "
-                "ts=excluded.ts,content=excluded.content WHERE excluded.ts>price_cache.ts",
-                [(r["code"], ts, encode(r)) for r in rows if r.get("price")],
+                "ts=excluded.ts,content=excluded.content WHERE "
+                "(observed(excluded.content),excluded.ts) > (observed(price_cache.content),price_cache.ts)",
+                [(r["code"], ts, encode(r)) for r in rows if positive(r.get("price"))],
             )
 
     def recall_quotes(self, codes):
@@ -85,12 +125,51 @@ class Store:
             ).fetchall()
         return [(ts, json.loads(content)) for ts, content in data]
 
+    def offline_quotes(self, codes, batches):
+        """An exact watchlist cache may be older than a single-symbol observation."""
+        best = {}
+        wanted = set(codes)
+
+        def consider(ts, row):
+            if not isinstance(row, dict) or not positive(row.get("price")):
+                return
+            code = row.get("code")
+            if code not in wanted:
+                return
+            rank = _observation(row), ts
+            if code not in best or rank > best[code][0]:
+                best[code] = rank, row
+
+        for batch in batches:
+            ts, rows = self.read("quotes:" + ",".join(sorted(batch)))
+            for row in rows or []:
+                consider(ts, row)
+        for ts, row in self.recall_quotes(codes):
+            consider(ts, row)
+        if not best:
+            raise Unavailable("离线模式，本机暂无所选证券的行情缓存")
+        # The aggregate retrieval timestamp is the oldest among the chosen
+        # rows. Each quote keeps its own exchange day, time, currency and source.
+        packet = _offline_packet(
+            min(rank[1] for rank, _ in best.values()),
+            [best[c][1] for c in codes if c in best],
+        )
+        missing = [c for c in codes if c not in best]
+        if missing:
+            packet["warning"] += "。暂无报价 " + ", ".join(missing[:10])
+        return packet
+
     def cached(self, key, ttl, loader, *, refresh=False, floor=5):
+        # Offline reads must never queue behind an in-flight provider call.
+        if is_offline():
+            return _offline_packet(*self.read(key))
         # Don't hold a database transaction across network I/O. Requests for the
         # same resource serialize and see the first request's new timestamp.
         started = time.time()
         with self.locks[hash(key) % len(self.locks)]:
             ts, old = self.read(key)
+            if is_offline():
+                return _offline_packet(ts, old)
             age = time.time() - ts
             if old is not None and (ts >= started or age < (floor if refresh else ttl)):
                 return dict(data=old, fetched=stamp(ts), cached=True, stale=False)
@@ -100,12 +179,16 @@ class Store:
             except (Unavailable, KeyError, TypeError, ValueError, IndexError) as exc:
                 if isinstance(exc, Invalid):
                     raise
+                if is_offline():
+                    return _offline_packet(ts, old)
                 message = str(exc) if isinstance(exc, Unavailable) else "来源结构异常"
                 if not isinstance(exc, Unavailable):
                     logger.exception("Unexpected provider response")
                 if old is None:
                     raise Unavailable(message) from exc
                 return dict(data=old, fetched=stamp(ts), cached=True, stale=True, warning=message)
+            if is_offline():
+                return _offline_packet(ts, old)
             ts = time.time()
             with self.db() as db:
                 db.execute("INSERT OR REPLACE INTO cache VALUES(?,?,?)", (key, ts, payload))

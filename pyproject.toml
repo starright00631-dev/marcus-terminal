@@ -1,7 +1,7 @@
 [project]
 name = "marcus-terminal"
 version = "1.0.0"
-description = "Local A-share research terminal"
+description = "Personal research terminal for mainland China, Hong Kong and US securities"
 requires-python = ">=3.11"
 dependencies = ["xlsxwriter>=3.2.5,<4", "pypdf>=6.1,<8"]
 

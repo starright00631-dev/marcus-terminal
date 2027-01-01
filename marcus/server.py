@@ -4,6 +4,7 @@ import gzip
 import json
 import logging
 import mimetypes
+import shutil
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -12,7 +13,8 @@ from urllib.parse import parse_qsl, urlsplit
 from . import __version__
 from .checkpoints import Checkpoints
 from .export import csv_bytes, make_book
-from .net import Invalid, Unavailable
+from .net import Invalid, Unavailable, is_offline, set_offline
+from .screen_history import ScreenHistory
 from .store import Conflict, encode
 from .validation import validate
 
@@ -26,6 +28,7 @@ class Server(ThreadingHTTPServer):
     def __init__(self, port, service, assets):
         self.service = service
         self.checkpoints = Checkpoints(service.store)
+        self.screen_history = ScreenHistory(service.store)
         self.assets = Path(assets).resolve()
         super().__init__(("127.0.0.1", port), Handler)
 
@@ -101,7 +104,13 @@ class Handler(BaseHTTPRequestHandler):
         path = uri.path
         svc = self.server.service
         if self.command == "POST":
-            if path == "/api/workspace":
+            if path == "/api/network":
+                body = self.body(100)
+                if set(body) != {"offline"}:
+                    raise Invalid("请提供离线模式设置")
+                set_offline(body["offline"])
+                self.reply({"offline": is_offline()})
+            elif path == "/api/workspace":
                 body = self.body(2100000)
                 self.reply(svc.store.save(body.get("version"), body.get("data")))
             elif path == "/api/validate":
@@ -112,6 +121,28 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply({"valid": True})
             elif path == "/api/checkpoints":
                 self.reply(self.server.checkpoints.add(self.body(500000)))
+            elif path == "/api/daily":
+                self.reply(self.server.checkpoints.observe(self.body(500000)))
+            elif path == "/api/screen-history":
+                self.reply(self.server.screen_history.observe(self.body(4_000_000)))
+            elif path == "/api/archive":
+                from .archive import workspace_archive
+
+                if self.body(100) != {"action": "export-private"}:
+                    raise Invalid("无效的备份请求")
+                with workspace_archive(svc.store) as file, file.open("rb") as stream:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/zip")
+                    self.send_header("Content-Length", str(file.stat().st_size))
+                    self.send_header("Content-Disposition", 'attachment; filename="Marcus.zip"')
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header(
+                        "Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"
+                    )
+                    self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    shutil.copyfileobj(stream, self.wfile, length=65536)
             elif path in ("/api/library", "/api/library/delete"):
                 from .library import Library
 
@@ -135,6 +166,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply({"error": "未知接口"}, 404)
         elif path == "/api/health":
             self.reply({"app": "marcus-terminal", "version": __version__})
+        elif path == "/api/network":
+            self.reply({"offline": is_offline()})
         elif path == "/api/workspace":
             self.reply(svc.store.workspace())
         elif path == "/api/checkpoints":

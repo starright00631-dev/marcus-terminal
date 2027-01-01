@@ -1,13 +1,14 @@
-import {useState} from 'react'
-import {BellPlus,BookOpen,Check,NotebookPen,Pencil,Plus,Trash2} from 'lucide-react'
+import {useState,useEffect} from 'react'
+import {BellPlus,Check,NotebookPen,Pencil,Trash2} from 'lucide-react'
 import {useDesk} from './workspace'
 import {Dialog,Export,Finder} from './Common'
 import {WatchFeed} from './WatchFeed'
 import {Changes} from './Changes'
 import {Library} from './Library'
 import {Review} from './Review'
+import {Calendar} from './Calendar'
 import {exportBook,download} from './api'
-import {dayTime,fmt,hitRule,isCN,isoDay,label,ruleFields,uid} from './model'
+import {fmt,evaluateRule,isCN,isoDay,label,ruleFields,uid} from './model'
 import type {Note,Rule} from './model'
 
 export type Draft={code:string;text:string;note?:Note}
@@ -91,10 +92,8 @@ function Rules({code}:{code?:string}){
   const {desk,patch,quotes,factorMap,name,open,nav,quoteResource,factors}=useDesk()
   const [show,toggle]=useState(false)
   const rows=desk.rules.filter(r=>!code||r.code===code).map(r=>{
-    const q=quotes.get(r.code),f=factorMap.get(r.code),fin=!['price','pct'].includes(r.field)
-    const result=hitRule(r,{code:r.code,name:name(r.code),q,f})
-    const stale=fin?factors.meta?.stale:quoteResource.meta?.stale
-    return {r,result,day:fin?f?.period:q?.day,status:result.hit===null?'缺少数据':(stale?'缓存 · ':'')+(result.hit?'已触发':'未触发')}
+    const result=evaluateRule(r,quotes.get(r.code),factorMap.get(r.code),quoteResource,factors)
+    return {r,result,day:result.day,status:result.status}
   }).sort((a,b)=>Number(b.result.hit)-Number(a.result.hit))
   return <section className="panel">
     <div className="panel-head flex-wrap"><h2>跟踪条件　{rows.length}</h2><div className="line flex-wrap">
@@ -106,20 +105,34 @@ function Rules({code}:{code?:string}){
         <td>{ruleFields[r.field]} {r.op==='gte'?'≥':'≤'} {r.value}{r.field==='price'?'':'%'}</td>
         <td>{fmt(result.value)}</td><td>{day||'—'}</td><td className={result.hit?'warning':''}>{status}</td><td><button className="icon" title="移除条件" onClick={()=>{if(confirm('移除跟踪条件？'))patch({rules:desk.rules.filter(x=>x.id!==r.id)})}}><Trash2 size={15}/></button></td>
       </tr>)}</tbody></table></div>:null}
-    <div className="info-line">在终端内按当前快照检查。价格触发与复核日期会计入顶部提示数。财务增速取数据源最新披露。</div>
+    <div className="info-line">按最新可用行情和财报检查。过期缓存、缺数和备用行情暂停判断。命中条件与到期笔记计入顶部提示数。</div>
     {show&&<RuleEditor initial={code||nav.code} close={()=>toggle(false)}/>}
   </section>
 }
 export function Journal({code}:{code?:string}){
-  const [view,choose]=useState(!code&&location.hash.endsWith('/changes')?'changes':!code&&location.hash.endsWith('/review')?'review':'notes')
+  const read=()=>{
+    const route=location.hash.split('/')[2]||'notes'
+    return !code&&['feed','changes','library','review','calendar'].includes(route)?route:'notes'
+  }
+  const [view,select]=useState(read)
+  useEffect(()=>{
+    const sync=()=>select(read())
+    window.addEventListener('hashchange',sync)
+    return()=>window.removeEventListener('hashchange',sync)
+  },[code])
+  const choose=(key:string)=>{
+    select(key)
+    if(!code)location.hash=location.hash.split('/').slice(0,2).join('/')+'/'+key
+  }
   return <div className="stack">
     <div className="panel panel-head flex-wrap"><h1>{code?'公司研究记录':'研究跟踪'}</h1><div className="switch journal-views">
       <button className={view==='notes'?'on':''} onClick={()=>choose('notes')}>条件与笔记</button>
       <button className={view==='review'?'on':''} onClick={()=>choose('review')}>笔记复盘</button>
       {!code&&<button className={view==='feed'?'on':''} onClick={()=>choose('feed')}>自选公告</button>}
       {!code&&<button className={view==='changes'?'on':''} onClick={()=>choose('changes')}>自选变动</button>}
+      {!code&&<button className={view==='calendar'?'on':''} onClick={()=>choose('calendar')}>分红日历</button>}
       <button className={view==='library'?'on':''} onClick={()=>choose('library')}>个人资料库</button>
     </div></div>
-    {view==='review'?<Review key={code||'all'} code={code}/>:view==='library'?<Library code={code}/>:view==='feed'?<WatchFeed/>:view==='changes'?<Changes/>:<><Rules code={code}/><NoteList code={code}/></>}
+    {view==='calendar'?<Calendar/>:view==='review'?<Review key={code||'all'} code={code}/>:view==='library'?<Library code={code}/>:view==='feed'?<WatchFeed/>:view==='changes'?<Changes/>:<><Rules code={code}/><NoteList code={code}/></>}
   </div>
 }

@@ -24,7 +24,7 @@ function useIssuer(code?: string) {
 
 // Keep one shared cache subscription per active stock. Empty slots do no I/O.
 // The fixed bound keeps hooks in a stable order even when a group is edited.
-function useBatch(codes: string[]) {
+export function useBatch(codes: string[]) {
   const queries = [
     useIssuer(codes[0]),
     useIssuer(codes[1]),

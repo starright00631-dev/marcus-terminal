@@ -2,7 +2,8 @@
 // Example: Marcus("quotes", [codes = "000001,600519,hk00700,usAAPL"])
 (dataset as text, optional parameters as nullable record, optional rejectStale as nullable logical) as table =>
 let
-    Known = {"quotes", "snapshot", "bars", "minutes", "factors", "financials", "global", "filings", "reports"},
+    Macro = {"rates", "indicators", "indicator"},
+    Known = {"quotes", "snapshot", "bars", "minutes", "factors", "financials", "global", "filings", "reports", "calendar"} & Macro,
     Path = if List.Contains(Known, dataset)
            then "api/csv/" & dataset
            else error Error.Record("Marcus", "不支持的数据表", dataset),
@@ -23,20 +24,28 @@ let
           ),
     Parsed = Csv.Document(Raw, [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
     Headers = Table.PromoteHeaders(Parsed, [PromoteAllScalars = true, Culture = "en-US"]),
-    Required = {"code", "retrieved", "source", "stale", "warning"}
-               & (if dataset = "global" then {"period", "derived"} else {}),
+    Required = {"retrieved", "source", "stale", "warning"}
+               & (if List.Contains(Macro, dataset) then {"date"} else {"code"})
+               & (if dataset = "global" then {"period", "derived"}
+                  else if dataset = "calendar" then {"period", "kind", "status"} else {}),
     Valid = if Table.HasColumns(Headers, Required)
             then Headers
             else error Error.Record("Marcus", "数据表结构与终端不匹配", Table.ColumnNames(Headers)),
     Names = Table.ColumnNames(Valid),
     Blanks = Table.ReplaceValue(Valid, "", null, Replacer.ReplaceValue, Names),
     Dates = {"date", "day", "period", "filed", "updated", "start", "end"},
+    CalendarDates = {"board", "shareholder", "notice", "record", "ex", "pay", "first",
+                     "change1", "change2", "change3", "scheduled", "actual"},
+    CalendarFlags = {"implemented", "noPayment", "eligibleEstimate", "published"},
     Texts = {"code", "name", "currency", "standard", "derived", "sector", "board", "adjustment", "mode",
              "org", "id", "url", "path", "kind", "title", "broker", "rating",
-             "source", "warning", "retrieved", "time"},
+             "source", "warning", "retrieved", "time", "status", "scope", "reference", "summary"},
     ColumnType = (key as text) as type =>
         if key = "stale" then Int64.Type
         else if key = "period" and dataset = "global" then type text
+        else if key = "date" and dataset = "indicators" then type text
+        else if dataset = "calendar" and List.Contains(CalendarDates, key) then type date
+        else if dataset = "calendar" and List.Contains(CalendarFlags, key) then type logical
         else if List.Contains(Dates, key) then type date
         else if List.Contains(Texts, key) then type text
         else if List.Contains({"filings", "reports"}, dataset) and not Text.StartsWith(key, "EPS_")

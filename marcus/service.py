@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from . import disclosures, financials, market
-from .net import Invalid, Unavailable, stamp, symbol
+from .net import Invalid, Unavailable, is_offline, stamp, symbol
 
 
 def is_global(code):
@@ -59,6 +59,8 @@ class Service:
                 }
 
         batches = [ls[i : i + 80] for ls in groups for i in range(0, len(ls), 80)]
+        if is_offline():
+            return self.store.offline_quotes(codes, batches)
         with ThreadPoolExecutor(3) as pool:
             packets = list(pool.map(job, batches))
         for packet in packets:
@@ -103,6 +105,14 @@ class Service:
 
         if route == "directory":
             return self.directory(refresh)
+        if route == "calendar":
+            from . import calendar_data
+
+            codes = codes_from(params.get("codes", ""))
+            if len(codes) > 120 or not all(c.isdigit() for c in codes):
+                raise Invalid("日历仅支持 1 至 120 个 A 股代码")
+            codes.sort()
+            return cached("calendar:" + ",".join(codes), 3600, lambda: calendar_data.calendar(codes), 90)
         if route in {"rates", "indicators", "indicator"}:
             from . import macro
 
@@ -211,6 +221,7 @@ class Service:
             "rates",
             "indicators",
             "indicator",
+            "calendar",
         }:
             raise Invalid("不支持此表")
         packet = self.get(dataset, params)

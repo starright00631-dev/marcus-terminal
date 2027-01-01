@@ -1,12 +1,14 @@
-import {useMemo,useState} from 'react'
+import {lazy,Suspense,useMemo,useState} from 'react'
 import {ArrowRight,Plus,X} from 'lucide-react'
 import {exportBook,useData} from './api'
-import type {Bar,Bars,Quote,Resource} from './api'
+import type {Bar,Bars} from './api'
 import {useDesk} from './workspace'
 import {Export,Finder,Follow,Load} from './Common'
 import {Lines,seriesColors} from './chart'
-import {amount,barsPath,fmt,isCN,isIndex,label,median,number,pct,priceMove,shortPeriod,tone} from './model'
+import {amount,barsPath,fmt,indices,isCN,isIndex,label,median,number,pct,priceMove,shortPeriod,tone} from './model'
 import type {Merged} from './model'
+
+const PeerFinancials=lazy(()=>import('./PeerFinancials'))
 
 export function sectorPeers(code:string,rows:Merged[]){
   const leader=rows.find(m=>m.code===code)
@@ -66,13 +68,13 @@ export function stats(prices:number[],base?:number[]){
 }
 
 type Overseas={rows:{period:string;end:string;currency:string;derived:unknown;values:Record<string,number|null>}[]}
-function useRow(code:string|undefined,adj:string){
+function useRow(code:string|undefined,adj:string|null){
   const {quotes,factorMap,name}=useDesk()
-  const history=useData<Bars>(code?barsPath(code,adj):null)
-  const foreign=useData<Overseas>(code&&!isCN(code)&&!isIndex(code)?'/api/global?code='+code:null)
+  const history=useData<Bars>(code&&adj?barsPath(code,adj):null)
+  const foreign=useData<Overseas>(code&&adj&&!isCN(code)&&!isIndex(code)?'/api/global?code='+code:null)
   if(!code)return null
   const q=quotes.get(code),f=factorMap.get(code),cross=foreign.data?.rows.find(x=>/\/(Q1|Q6|Q9|FY)$/.test(x.period))
-  return {code,name:name(code),q,f,cross,history,foreign}
+  return {code,name:indices[code]??name(code),q,f,cross,history,foreign}
 }
 type Row=NonNullable<ReturnType<typeof useRow>>
 const valueRows:[string,(m:Row)=>number|null|undefined, 'pct'|'money'|'n'|'signed'][]=[
@@ -86,11 +88,13 @@ const valueRows:[string,(m:Row)=>number|null|undefined, 'pct'|'money'|'n'|'signe
   ['加权 ROE (A股)',m=>m.f?.roe,'pct'],['每股经营净现金流 (A股)',m=>m.f?.cashPS,'n'],
 ]
 export function Compare(){
-  const {desk,patch,notify,nav,quotes,open,factors,market,factorMap}=useDesk()
+  const {desk,patch,notify,nav,open,factors,market,factorMap}=useDesk()
   const codes=desk.peer
+  const [financial,showFinancial]=useState(false)
   const [duration,choose]=useState(12),[adj,adjust]=useState('qfq')
-  const a=useRow(codes[0],adj),b=useRow(codes[1],adj),c=useRow(codes[2],adj),d=useRow(codes[3],adj)
-  const e=useRow(codes[4],adj),f=useRow(codes[5],adj),g=useRow(codes[6],adj),h=useRow(codes[7],adj)
+  const priceMode=financial?null:adj
+  const a=useRow(codes[0],priceMode),b=useRow(codes[1],priceMode),c=useRow(codes[2],priceMode),d=useRow(codes[3],priceMode)
+  const e=useRow(codes[4],priceMode),f=useRow(codes[5],priceMode),g=useRow(codes[6],priceMode),h=useRow(codes[7],priceMode)
   const items=[a,b,c,d,e,f,g,h].filter((x):x is Row=>!!x)
   const ready=items.filter(x=>x.history.data?.rows.length)
   const aligned=align(ready.map(x=>({code:x.code,bars:x.history.data!.rows})),duration)
@@ -122,21 +126,28 @@ export function Compare(){
     {name:'口径',rows:[['项目','定义'],['价格','各自本币。只取共同交易日期，未换汇，不另计股息、费税。'],['相关性','以首列为基准，计算共同日期间简单收益率的皮尔逊相关系数。'],['波动率','共同日期间收益的样本标准差乘以 √252。'],['来源','财务取东方财富，报价取腾讯或东方财富。以披露为准。']]}])
   return <div className="stack">
     <section className="panel compare-panel">
-      <div className="panel-head flex-wrap"><h1>对比分析</h1><div className="line flex-wrap">
+      <div className="panel-head flex-wrap">
+        <div className="line flex-wrap"><h1>对比分析</h1>
+          <div className="switch" role="group" aria-label="对比内容">
+            <button className={!financial?'on':''} aria-pressed={!financial} onClick={()=>showFinancial(false)}>价格走势</button>
+            <button className={financial?'on':''} aria-pressed={financial} onClick={()=>showFinancial(true)}>财务趋势</button>
+          </div>
+        </div>
+        <div className="line flex-wrap">
         <Finder onSelect={s=>add(s.code)} placeholder="添加对比证券"/>
-        <Export run={download} disabled={!items.length}/></div></div>
+        {!financial&&<Export run={download} disabled={!items.length}/>}</div></div>
       <div className="compare-tools">
         <div className="line flex-wrap">{items.map((m,i)=><div key={m.code} className="tag-stock">
           <i className="dot" style={{background:seriesColors[i]}}/>
           <button className="hover-link" onClick={()=>open(m.code)}>{m.name}</button>
-          <small className={tone(results.get(m.code)?.gain)}>{pct(results.get(m.code)?.gain)}</small>
+          {financial?<small>{label(m.code)}</small>:<small className={tone(results.get(m.code)?.gain)}>{pct(results.get(m.code)?.gain)}</small>}
           <button className="icon" title={'移除 '+m.name} onClick={()=>patch({peer:codes.filter(c=>c!==m.code)})}><X size={13}/></button></div>)}
           {!codes.length&&<button className="btn" onClick={()=>add(nav.code)}>加入当前证券</button>}
-          {!codes.includes('sh000300')&&codes.length<8&&<button className="link" onClick={()=>add('sh000300')}><Plus size={14}/>沪深300</button>}
+          {!financial&&!codes.includes('sh000300')&&codes.length<8&&<button className="link" onClick={()=>add('sh000300')}><Plus size={14}/>沪深300</button>}
         </div>
         {!!peers.length&&codes.length<8&&<div className="line flex-wrap"><span className="muted">同业</span>
           {peers.filter(x=>!codes.includes(x.code)).slice(0,5).map(m=><button key={m.code} className="chip" onClick={()=>add(m.code)}>+ {m.name}</button>)}</div>}
-        <div className="between flex-wrap">
+        {!financial&&<><div className="between flex-wrap">
           <div className="ranges">{periods.map(([text,n])=><button key={n} className={n===duration?'on':''} onClick={()=>choose(n)}>{text}</button>)}</div>
           <div className="line"><select className="subselect" value={adj} aria-label="对比口径" onChange={e=>adjust(e.target.value)}><option value="qfq">前复权</option><option value="raw">不复权</option></select>
           {dates.length>0&&<small>{dates[0]} 至 {dates.at(-1)} · {dates.length} 个共同交易日</small>}</div>
@@ -145,11 +156,14 @@ export function Compare(){
         {items.some(m=>m.history.loading)&&<div className="muted">正在读取价格序列…</div>}
         {mixed&&<div className="caution">有证券缺少前复权价格。可切换到不复权，统一拆分和派息处理口径。</div>}
         {paths.some(x=>!x.length)&&!!dates.length&&<div className="caution">区间包含非正价格，相关走势留空。请缩短区间或切换到不复权。</div>}
+        </>}
       </div>
+      {financial?<Suspense fallback={<div className="loading">正在载入财务趋势…</div>}><PeerFinancials codes={codes}/></Suspense>:<>
       {dates.length>1?<Lines dates={dates} lines={lines}/>:<div className="empty">请添加有重叠交易日期的证券。</div>}
       <div className="info-line">按各市场当地日期对齐，以首个共同收盘价为基准。按本币计算，未另计股息、交易费用和汇率。</div>
+      </>}
     </section>
-    {!!items.length&&<section className="panel">
+    {!financial&&!!items.length&&<section className="panel">
       <div className="panel-head"><h2>行情与财务</h2><span className="muted">按各自报告期和币种展示</span></div>
       <Load r={factors}/>
       {items.filter(x=>x.foreign.error||x.foreign.meta?.stale).map(x=><Load key={x.code} r={x.foreign}/>)}

@@ -1,13 +1,13 @@
 import {lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Activity,AlertCircle,ArrowRight,BellPlus,ChartNoAxesCombined,Check,ChevronsUpDown,ClipboardList,Columns2,Database,ExternalLink,FileText,Landmark,LineChart,ListFilter,NotebookPen,PanelLeftClose,PanelLeftOpen,PieChart,Plus,RefreshCw,Settings2,Star,Wallet,WifiOff,X} from 'lucide-react'
+import {Activity,ArrowRight,BellPlus,Check,ClipboardList,Columns2,ExternalLink,Landmark,LineChart,ListFilter,NotebookPen,PanelLeftClose,PanelLeftOpen,PieChart,Plus,Settings2,Star,Wallet,WifiOff,X} from 'lucide-react'
 import './base.css'
-import {useData,exportBook} from './api'
+import {useData,json} from './api'
 import type {Quote,Factors,Market,Security} from './api'
-import {amount,dayTime,fmt,hitRule,indices,isCN,isCode,isGlobal,isIndex,isoDay,label,number,pages,panels,pct,presets,quotesPath,readNav,tone} from './model'
-import type {Desk,Nav,OpenStock,Page,Tab,Screen,Note,Patch} from './model'
+import {amount,fmt,evaluateRule,indices,isCN,isIndex,isoDay,label,pages,panels,pct,presets,quotesPath,readNav,tone} from './model'
+import type {Nav,OpenStock,Page,Tab,Screen,Note} from './model'
 import {backup,Guard,useDesk,useWorkspace,WorkspaceContext} from './workspace'
-import {Dialog,Export,Finder,Follow,GroupMenu,Load,Refresh} from './Common'
+import {Dialog,Finder,Follow,GroupMenu,Load,Refresh} from './Common'
 import {PriceChart} from './chart'
 import {Finance,FinanceBrief,Valuation} from './Finance'
 import {Research,Headlines} from './Research'
@@ -18,13 +18,15 @@ import {HoldingEditor,Portfolio} from './Portfolio'
 import {Journal,NoteEditor,RuleEditor} from './Journal'
 import type {Draft} from './Journal'
 import {Settings} from './Settings'
+import {Calendar} from './Calendar'
 import './terminal.css'
 
 const Macro=lazy(()=>import('./Macro').then(m=>({default:m.Macro})))
+const Today=lazy(()=>import('./Today').then(m=>({default:m.Today})))
 const Brief=lazy(()=>import('./Brief').then(m=>({default:m.Brief})))
-const menuIcons={stock:LineChart,screen:ListFilter,compare:Columns2,macro:Landmark,portfolio:PieChart,journal:ClipboardList}
+const menuIcons={today:Activity,stock:LineChart,screen:ListFilter,compare:Columns2,macro:Landmark,portfolio:PieChart,journal:ClipboardList}
+const shortNav={today:'今日',stock:'个股',screen:'选股',compare:'对比',macro:'宏观',portfolio:'组合',journal:'跟踪'}
 const stripCodes=['sh000001','sz399001','sz399006','sh000300','hkHSI','us.IXIC','us.INX']
-const starter=[...stripCodes,...Object.keys(indices)]
 const assets=Object.entries(indices).map(([code,name])=>({code,name}))
 type Profile={name?:string;business?:string;sector?:string;province?:string;listed?:string;owner?:string;staff?:number;source:string}
 const pageItems=Object.keys(pages) as Page[]
@@ -39,7 +41,7 @@ function IndexStrip(){
   })}</div>
 }
 function Watch({close}:{close:()=>void}){
-  const {desk,group,patch,toggle,quotes,quoteResource,name,open,nav,page}=useDesk()
+  const {group,toggle,quotes,quoteResource,name,open,nav}=useDesk()
   const [sort,order]=useState(0),[add,show]=useState(false)
   const codes=sort?[...group.codes].sort((a,b)=>((quotes.get(b)?.pct??-Infinity)-(quotes.get(a)?.pct??-Infinity))*sort):group.codes
   const seen=Array.from(new Set([nav.code,...codes])).map(c=>quotes.get(c)?.day).filter(Boolean)
@@ -121,9 +123,9 @@ function Stock(){
   const {nav,quotes,desk,patch,open,editNote,notify}=useDesk()
   const {code}=nav
   const index=isIndex(code),cn=isCN(code),q=quotes.get(code)
-  const tabs:Tab[]=cn?['overview','finance','reports','valuation','brief','notes']:index?['overview','notes']:['overview','finance','brief','notes']
+  const tabs:Tab[]=cn?['overview','finance','reports','valuation','brief','calendar','notes']:index?['overview','notes']:['overview','finance','brief','notes']
   const tab=tabs.includes(nav.tab)?nav.tab:'overview'
-  const [modal,show]=useState(''),[view,select]=useState<'filings'|'reports'>('filings')
+  const [modal,show]=useState(''),[view,select]=useState<'filings'|'reports'>(location.hash.endsWith('/research-reports')?'reports':'filings')
   const change=(key:Tab)=>open(code,key)
   function research(v:'filings'|'reports'){select(v);change('reports')}
   const financial={code,quote:q,onFinance:()=>change('finance'),onFilings:()=>research('filings'),onClip:(t:string)=>editNote(code,t)}
@@ -151,6 +153,7 @@ function Stock(){
       patch({valuations:{...desk.valuations,[code]:model}});notify('估值假设已保存')
     }}/>}
     {tab==='notes'&&<Journal code={code}/>}
+    {tab==='calendar'&&<Calendar code={code}/>}
     {tab==='brief'&&<Brief code={code}/>}
     {modal==='rule'&&<RuleEditor initial={code} close={()=>show('')}/>}
     {modal==='holding'&&<HoldingEditor initial={code} close={()=>show('')}/>}
@@ -170,6 +173,16 @@ function App(){
 }
 function Terminal({saved}:{saved:ReturnType<typeof useWorkspace>}){
   const {desk,patch}=saved
+  const [offline,mode]=useState<boolean|null>(null)
+  useEffect(()=>{
+    let mounted=true
+    const check=()=>{
+      if(!document.hidden)json<{offline:boolean}>('/api/network').then(r=>{if(mounted)mode(r.offline)}).catch(()=>{if(mounted)mode(null)})
+    }
+    check()
+    document.addEventListener('visibilitychange',check)
+    return()=>{mounted=false;document.removeEventListener('visibilitychange',check)}
+  },[])
   const [nav,route]=useState<Nav>(readNav),[alert,announce]=useState(''),[draft,edit]=useState<Draft|null>(null)
   const [settings,configure]=useState(false),[watch,toggleWatch]=useState(false),[collapsed,collapse]=useState(false)
   const [screen,apply]=useState<Screen>(emptyScreen)
@@ -178,7 +191,7 @@ function Terminal({saved}:{saved:ReturnType<typeof useWorkspace>}){
   const international=useData<Security[]>('/api/global-directory')
   const all=useMemo(()=>[...assets,...presets,...(mainDir.data||[]),...(international.data||[])],[mainDir.data,international.data])
   const names=useMemo(()=>new Map(all.map(r=>[r.code,r.name])),[all])
-  const market=useData<Market>('/api/snapshot',nav.page==='screen'?601000:0)
+  const market=useData<Market>('/api/snapshot',nav.page==='screen'||nav.page==='today'?601000:0)
   const factors=useData<Factors>('/api/factors',21605000)
   const factorMap=useMemo(()=>new Map(factors.data?.rows.map(f=>[f.code,f])),[factors.data])
   const snapshot=useMemo(()=>new Map(market.data?.rows.map(q=>[q.code,q])),[market.data])
@@ -228,18 +241,18 @@ function Terminal({saved}:{saved:ReturnType<typeof useWorkspace>}){
   }
   const compare=(codes:string[])=>{patch({peer:[...new Set(codes)].slice(0,8)});page('compare')}
   const editNote=(code:string,text='',note?:Note)=>edit({code,text,note})
-  const notifications=desk.rules.filter(r=>hitRule(r,{code:r.code,name:name(r.code),q:quotes.get(r.code),f:factorMap.get(r.code)}).hit).length+
+  const notifications=desk.rules.filter(r=>evaluateRule(r,quotes.get(r.code),factorMap.get(r.code),quoteResource,factors).hit).length+
     desk.notes.filter(n=>n.due&&n.due<=isoDay()&&!n.done).length
   const onStock=nav.page==='stock',showWatch=onStock&&!collapsed
   const common={desk,patch,nav,page,open,compare,group,quotes,quoteResource,market,factors,factorMap,directory:all,name,inGroup,toggle,editNote,notify}
   return <WorkspaceContext.Provider value={common}>
     <header className="top">
       <div className="top-inner">
-        <button className="brand" onClick={()=>page('stock')}><img src="/mark.svg" alt=""/>Marcus</button>
+        <button className="brand" onClick={()=>page('today')}><img src="/mark.svg" alt=""/>Marcus</button>
         <Finder main onSelect={s=>open(s.code)}/>
         <nav className="top-nav">{pageItems.map(p=>{
           const Icon=menuIcons[p]
-          return <button key={p} className={nav.page===p?'current':''} onClick={()=>page(p)}><Icon size={16}/>{pages[p]}
+          return <button key={p} aria-label={pages[p]} aria-current={nav.page===p?'page':undefined} className={nav.page===p?'current':''} onClick={()=>page(p)}><Icon size={16}/><span>{pages[p]}</span><span className="nav-compact">{shortNav[p]}</span>
             {p==='journal'&&notifications>0&&<em>{notifications}</em>}</button>
         })}</nav>
         <div className="top-actions">
@@ -251,6 +264,7 @@ function Terminal({saved}:{saved:ReturnType<typeof useWorkspace>}){
     </header>
     <IndexStrip/>
     <div className="shell">
+      {offline&&<div className="caution"><WifiOff size={14}/>离线模式 · 仅读取本机资料和上次保存的行情。<button className="link" onClick={()=>configure(true)}>连接设置</button></div>}
       {saved.state==='error'&&<div className="caution" role="alert">{saved.error}
         <button className="btn" onClick={()=>backup(desk)}>备份当前修改</button>
         <button className="btn" onClick={saved.flush}>重试保存</button></div>}
@@ -263,13 +277,13 @@ function Terminal({saved}:{saved:ReturnType<typeof useWorkspace>}){
         <main>
           {onStock&&<button className="collapse" aria-label={collapsed?'展开自选':'收起自选'} onClick={()=>collapse(!collapsed)} title={collapsed?'展开自选':'收起自选'}>{collapsed?<PanelLeftOpen size={15}/>:<PanelLeftClose size={15}/>}</button>}
           <Suspense fallback={<section className="panel loading">载入中…</section>}>
-            {onStock?<Stock key={nav.code}/>:nav.page==='screen'?<Screener criteria={screen} apply={apply}/>:nav.page==='compare'?<Compare/>:nav.page==='portfolio'?<Portfolio/>:nav.page==='macro'?<Macro/>:<Journal/>}
+            {nav.page==='today'?<Today screen={s=>{apply(s);page('screen')}}/>:onStock?<Stock key={nav.code}/>:nav.page==='screen'?<Screener criteria={screen} apply={apply}/>:nav.page==='compare'?<Compare/>:nav.page==='portfolio'?<Portfolio/>:nav.page==='macro'?<Macro/>:<Journal/>}
           </Suspense>
         </main>
       </div>
       <footer><span>公开行情可能延迟，日期按当地交易所显示。财务以原始披露为准。</span><button className="link" onClick={()=>configure(true)}>数据来源与 Excel 连接</button></footer>
     </div>
-    {settings&&<Settings close={()=>configure(false)} safe={saved.state==='ready'}/>}
+    {settings&&<Settings offline={offline} close={()=>configure(false)} safe={saved.state==='ready'}/>}
     {draft&&<NoteEditor draft={draft} close={()=>edit(null)}/>}
     {alert&&<div className="toast" role="status">{alert}</div>}
   </WorkspaceContext.Provider>

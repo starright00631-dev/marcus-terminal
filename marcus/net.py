@@ -4,7 +4,7 @@ import json
 import math
 import re
 import threading
-import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from http.client import HTTPException
 from urllib.error import HTTPError
@@ -43,6 +43,9 @@ HOSTS = {
     "static.cninfo.com.cn": "https://www.cninfo.com.cn/",
 }
 _slots = threading.BoundedSemaphore(6)
+# One runtime setting for the desktop process, including all provider workers.
+# Constructing another Store (for example to export an archive) must not reset it.
+_offline = threading.Event()
 
 
 class Unavailable(Exception):
@@ -51,6 +54,38 @@ class Unavailable(Exception):
 
 class Invalid(ValueError):
     """A request failed local validation."""
+
+
+def is_offline():
+    return _offline.is_set()
+
+
+def set_offline(value):
+    if type(value) is not bool:
+        raise Invalid("离线模式必须为布尔值")
+    if value:
+        _offline.set()
+    else:
+        _offline.clear()
+
+
+def _require_online():
+    if is_offline():
+        raise Unavailable("离线模式已开启，未访问外部数据源")
+
+
+@contextmanager
+def _network_slot():
+    # A queued job might predate the switch. Check both while waiting and at
+    # the transport boundary. Requests already sent cannot be taken back.
+    _require_online()
+    while not _slots.acquire(timeout=0.1):
+        _require_online()
+    try:
+        _require_online()
+        yield
+    finally:
+        _slots.release()
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -62,6 +97,7 @@ def request(url, *, params=None, post=None, limit=6_000_000, timeout=7, attempts
     parts = urlsplit(url)
     if parts.scheme != "https" or parts.netloc not in HOSTS:
         raise Invalid("数据源地址无效")
+    _require_online()
     if params:
         url += "?" + urlencode(params, safe=",")
     headers = {
@@ -74,20 +110,24 @@ def request(url, *, params=None, post=None, limit=6_000_000, timeout=7, attempts
     req = Request(url, data=urlencode(post).encode() if post is not None else None, headers=headers)
     for i in range(attempts):
         try:
-            with _slots, build_opener(NoRedirect).open(req, timeout=timeout) as res:
-                data = res.read(limit + 1)
-                if len(data) > limit:
-                    raise Unavailable("来源文件过大，请查看原文")
-                if not data:
-                    raise Unavailable("数据源未返回内容")
-                return data
+            with _network_slot():
+                opener = build_opener(NoRedirect)
+                _require_online()
+                with opener.open(req, timeout=timeout) as res:
+                    data = res.read(limit + 1)
+                    if len(data) > limit:
+                        raise Unavailable("来源文件过大，请查看原文")
+                    if not data:
+                        raise Unavailable("数据源未返回内容")
+                    return data
         except (OSError, HTTPException) as exc:
             status = exc.code if isinstance(exc, HTTPError) else None
             if i + 1 == attempts or (status and status < 500):
                 raise Unavailable(
                     f"{parts.hostname} 暂时无法访问" + (f" ({status})" if status else "")
                 ) from exc
-            time.sleep(0.45)
+            if _offline.wait(0.45):
+                raise Unavailable("离线模式已开启，已停止重试") from exc
 
 
 def fetch(url, **kwargs):

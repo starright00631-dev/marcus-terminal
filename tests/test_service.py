@@ -182,6 +182,10 @@ class ServiceTests(unittest.TestCase):
             "/api/workspace", {"version": 1, "data": {**empty_desk(), "active": "other"}}, expected=400
         )
         self.assertEqual(call("/api/workspace")["version"], 1)
+        call("/api/archive", {}, expected=400)
+        action = {"action": "export-private"}
+        call("/api/archive", action, {"Origin": "https://unrelated.example"}, expected=403)
+        self.assertTrue(call("/api/archive", action).startswith(b"PK"))
         call("/api/checkpoints", {"group": "home", "items": []})
         self.assertEqual(len(call("/api/checkpoints?group=home")["rows"]), 1)
         self.assertEqual(call("/api/library")["total"], 0)

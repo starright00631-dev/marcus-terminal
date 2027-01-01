@@ -1,20 +1,36 @@
 # Marcus 投研终端
 
-一个在自己电脑上运行的中文投研工作台。覆盖沪深北股票、港美股和主要指数，支持财报拆解、公告原文、券商盈利预期、跨市场持仓和 Excel 数据连接。无需申请 Marcus 账号或填写模型密钥。
+打开 Marcus 就能看到自选公司和持仓的变化。它会在本机核对利润、现金流、银行指标和券商预期，列出容易漏看的差异。每一条发现都能展开看数字和依据。
 
-[Windows 下载](https://github.com/starright00631-dev/marcus-terminal/releases) · [财报与估值](docs/finance.md) · [公告与研报](docs/research.md) · [港美股](docs/global.md) · [连接 Excel](docs/excel.md)
+**[下载 Windows 便携版与 Excel 模板](https://github.com/starright00631-dev/marcus-terminal/releases/latest/download/Marcus-windows-x64.zip)**　[仅下载程序](https://github.com/starright00631-dev/marcus-terminal/releases/latest/download/Marcus.exe)　[所有版本](https://github.com/starright00631-dev/marcus-terminal/releases)
 
-## 打开后先做一次真实研究
+![今日工作台，包含全市场涨跌分布、公司研究发现、自选与日程](docs/images/today.png)
 
-- 想知道利润增长来自哪里，搜索 `000333`，在「财务分析 → 单季 → 利润拆解」看归母净利润、扣非和非经常损益分别变动多少。点击报表数字可以展开原始字段和计算依据。
+上图来自干净工作区和公开数据源。首次启动有八家示例公司，无需注册或配置 API 密钥，分组可以改成自己的名单。个人资料保存在本机。
+
+## 先看一个实例
+
+美的集团 2026 年第三季度归母净利润同比增加约 30.78 亿元，同期扣非归母减少 17.12 亿元。两者方向相反，因为非经常损益同比增加约 47.90 亿元。可核对[公司三季报第 2 至 4 页](https://static.cninfo.com.cn/finalpage/2026-10-30/1225645132.PDF#page=2)。
+
+这是「公司研究发现」能自动列出的变化。选择「核对依据」看计算，进入「财务分析 → 单季 → 利润拆解」检查其他季度。上面的数值来自特定财期，工作台会随新数据更新。收入同比上升且利润下降、存货和收入增速相差较大、银行净息差变化等各有独立的[判定规则](docs/signals.md)。
+
+![个股研究，含价格、成交量、关键财务和同业](docs/images/company.png)
+
+## 日常用法
+
+- 打开[今日工作台](docs/daily.md)查看新发现、历史参照、选股变化和即将到来的[分红与披露日程](docs/calendar.md)。点证券进入「研究简报」，复制或下载有来源的 Markdown、PDF 和 Excel。个人笔记和估值假设默认不进入简报。
 - 想核实研究预期，搜索 `600519`，进入「公告与研报」。对比年报披露前的机构盈利预期与实际值，再打开年报查原文。搜索关键词，将带页码的摘录和下次复核日一起记下。
 - 想找下一批研究对象，在「市场选股」选「增收不增利」，再限制行业、规模或财报期。勾选证券看共同交易日走势、波动、回撤和相关性。条件和自选组会留在本机。
 - 同时持有 A 股、港股和美股，在「我的组合 → 从 Excel 粘贴」输入代码、股数、每股成本、币种四列。查看各币种市值、合计敞口和价格或汇率变化影响。
-- 每天继续上次的研究，在「研究跟踪」保存[自选变动](docs/changes.md)，下次打开看新财报、数据修订、价格变化和新增公告。也可以导入自己的 [PDF 和文本](docs/library.md)，离线搜索和摘录。
+- 在「研究跟踪」保存[自选快照](docs/changes.md)，下次打开看新财报、数据修订和价格变化。导入自己的 [PDF 和文本](docs/library.md)，离线搜索和摘录。用[笔记复盘](docs/review.md)比较记录之后的股价和基准表现。
+
+[财报与三档估值](docs/finance.md) · [公告与研报](docs/research.md) · [港美股](docs/global.md) · [宏观与利率](docs/macro.md) · [连接 Excel 和 Python](docs/excel.md)
 
 ## 运行
 
-Windows 64 位用户可从上方发布页获取便携版，双击 `Marcus.exe`。本地服务启动后会打开 [127.0.0.1:8765](http://127.0.0.1:8765/)。使用期间保留控制台窗口。退出前等右上角显示「本机」，在设置里点「关闭服务」。
+Windows x64 用户下载便携版并解压，双击 `Marcus.exe`。本地服务启动后会打开 [127.0.0.1:8765](http://127.0.0.1:8765/)。使用期间保留控制台窗口。退出前等右上角显示「本机」，在设置里点「关闭服务」。程序没有代码签名，可用发布页的 SHA256SUMS.txt 核对下载文件。
+
+参数 `--offline` 可让程序从启动起只读已存行情。也可在设置中随时切换。第一次取数需要联网。配套工作簿 `Marcus.xlsx` 不含预存行情，启动终端后在桌面 Excel 中点「数据 → 全部刷新」。
 
 从源码运行需要 Git、Node.js 24、npm 和 uv。首次安装需要联网。
 
@@ -45,7 +61,7 @@ uv run --frozen python start.py
 
 默认仅监听本机回环地址。Windows 数据目录是 `%LOCALAPPDATA%\MarcusTerminal`，其他平台默认为 `~/.local/share/MarcusTerminal`。持仓数量、成本、笔记和个人资料库保存在本机。行情和搜索会向相应提供方请求证券代码或关键词。任何能访问此系统账号或本机端口的程序都可能读取数据，请勿把端口暴露到公网。
 
-在「数据与设置」可备份工作区 JSON。它包含持仓、笔记、分组、选择条件和估值，**不含历史快照或个人资料库**。要完整迁移，请先关闭服务，复制整个数据目录到目标电脑上独立的新目录，以 `--data` 指向副本启动。关机前保存自己的 PDF 原件，资料库仅保存提取文本与来源。
+在「数据与设置」可备份工作区 JSON，或导出迁移 ZIP。JSON 包含持仓、笔记、分组、选股条件和估值。迁移 ZIP 还包含自选和筛选历史、每日参照与个人资料库提取文字，内附恢复说明。**两者都没有加密**，请妥善保管。请另存 PDF 原件。要保留已下载的市场缓存，可在完全关闭服务后将整个数据目录复制到新位置，再用 `--data` 指向副本。
 
 ## 开发与测试
 
@@ -57,4 +73,4 @@ npx playwright install chromium --only-shell
 npm test
 ```
 
-浏览器测试使用独立临时工作区和合成行情，不访问真实持仓。前端为 React、TypeScript、ECharts，服务端为 Python、SQLite。详见[设计取舍和旧项目关系](docs/design.md)。代码使用 [MIT 许可](LICENSE)，第三方数据和文档的权利归各自权利人。
+浏览器测试使用独立临时工作区和合成行情，不访问真实持仓。在 Windows x64 上执行 `uv run --frozen python scripts/package.py` 可生成无 Excel 模板的便携版。要加入模板，先按[Excel 说明](docs/excel.md)构建干净的工作簿，再传 `--with-excel`。前端为 React、TypeScript、ECharts，服务端为 Python、SQLite。详见[设计取舍](docs/design.md)。代码使用 [MIT 许可](LICENSE)，第三方数据和文档的权利归各自权利人。

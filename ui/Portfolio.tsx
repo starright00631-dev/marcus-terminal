@@ -131,7 +131,7 @@ function Book({book}:{book:ReturnType<typeof currencyBook>}){
   </section>
 }
 export function Portfolio(){
-  const {desk,name,quotes,factorMap,quoteResource,nav,group,open}=useDesk()
+  const {desk,name,quotes,factorMap,quoteResource,nav,group}=useDesk()
   const [modal,dialog]=useState('')
   const rows=Object.entries(desk.positions).map(([code,h])=>({name:name(code),code,h,q:quotes.get(code),
     sector:factorMap.get(code)?.sector||'未分类',...position(h,quotes.get(code))}))

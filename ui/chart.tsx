@@ -7,7 +7,7 @@ import {CanvasRenderer} from 'echarts/renderers'
 import type {Bar,Bars,Quote} from './api'
 import {exportBook,useData} from './api'
 import {Export,Load,Refresh} from './Common'
-import {amount,barsPath,fmt,isGlobal,isIndex,label,number,pct,tone} from './model'
+import {amount,barsPath,fmt,isIndex,label,number,pct,tone} from './model'
 
 ec.use([BarChart,LineChart,CandlestickChart,GridComponent,DataZoomComponent,TooltipComponent,LegendComponent,AxisPointerComponent,CanvasRenderer,MarkLineComponent])
 const up='#d43e4e',down='#00866a',blue='#275ddd',gray='#627188'

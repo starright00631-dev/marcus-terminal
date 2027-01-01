@@ -67,6 +67,42 @@ class Checkpoints:
                 "created TEXT, items BLOB)"
             )
             db.execute("CREATE INDEX IF NOT EXISTS by_group ON snapshots(grp, created)")
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS daily (grp TEXT NOT NULL, day TEXT NOT NULL,"
+                " created TEXT NOT NULL, items BLOB NOT NULL, PRIMARY KEY (grp, day))"
+            )
+
+    def observe(self, data):
+        """Keep a group's first usable observation each Beijing day, apart from manual records."""
+        group = group_id(data.get("group"))
+        items = checked(data.get("items"))
+        now = stamp()
+        day = now[:10]
+        # Never let a fallback or an outage establish an authoritative reference.
+        valid = any(r["price"] is not None and r["time"] and not r["quoteStale"] for r in items)
+        with self.store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if valid:
+                db.execute(
+                    "INSERT OR IGNORE INTO daily VALUES(?,?,?,?)",
+                    (group, day, now, encode(items)),
+                )
+                db.execute(
+                    "DELETE FROM daily WHERE rowid IN (SELECT rowid FROM daily WHERE grp=? "
+                    "ORDER BY day DESC LIMIT -1 OFFSET 14)",
+                    (group,),
+                )
+            current = db.execute(
+                "SELECT created FROM daily WHERE grp=? AND day=?", (group, day)
+            ).fetchone()
+            previous = db.execute(
+                "SELECT created,items FROM daily WHERE grp=? AND day<? ORDER BY day DESC LIMIT 1",
+                (group, day),
+            ).fetchone()
+        return {
+            "current": current[0] if current else None,
+            "previous": dict(created=previous[0], items=json.loads(previous[1])) if previous else None,
+        }
 
     def get(self, group):
         group = group_id(group)

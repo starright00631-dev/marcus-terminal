@@ -7,7 +7,7 @@ import { isCN, isIndex, number, pct, label, isoDay, shortPeriod, tone } from './
 import { useDesk } from './workspace'
 import './changes.css'
 
-type Item = {
+export type Item = {
   code: string
   name: string
   day: string
@@ -52,7 +52,7 @@ const financeNote =
 
 // Keep the member list independent of both data feeds. A missing quote
 // must never look like a user removed a security from the group.
-function capture(desk: ReturnType<typeof useDesk>): Item[] {
+export function capture(desk: ReturnType<typeof useDesk>): Item[] {
   const { group, quotes, quoteResource, factors, factorMap, name } = desk
   const direct = new Set(quoteResource.data?.map((q) => q.code))
   return group.codes.map((code) => {
